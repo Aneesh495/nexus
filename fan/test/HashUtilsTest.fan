@@ -48,6 +48,31 @@ class HashUtilsTest : Test
     verify(hLarge1 != hLargeMod)
   }
 
+  ** Regression: the tail after the 32-byte stripes started at length & -8,
+  ** skipping input bytes, so hashes for 8+ byte inputs were non-standard
+  ** and disagreed with the native library. Values are from the reference
+  ** xxHash implementation over the byte pattern 0, 1, 2, ...
+  Void testXxHash64KnownAnswers()
+  {
+    verifyEq(HashUtils.xxHash64(pattern(0), 0), 0xEF46DB3751D8E999)
+    verifyEq(HashUtils.xxHash64(pattern(0), 12345), 0x95584AF7701F808D)
+    verifyEq(HashUtils.xxHash64(pattern(100), 0), 0x6AC1E58032166597)
+    verifyEq(HashUtils.xxHash64(pattern(100), 12345), 0x028BA1AE2DE4DE27)
+
+    fox := "The quick brown fox jumps over the lazy dog".toBuf
+    foxBytes := Int[,]
+    while (fox.more) foxBytes.add(fox.read)
+    verifyEq(HashUtils.xxHash64(foxBytes, 0), 0x0B242D361FDA71BC)
+    verifyEq(HashUtils.xxHash64(foxBytes, 12345), 0xD1B38DDC85A6FBA1)
+  }
+
+  private Int[] pattern(Int n)
+  {
+    acc := Int[,]
+    n.times |i| { acc.add(i) }
+    return acc
+  }
+
   Void testFnv1a()
   {
     fnv32a := HashUtils.fnv1a_32Str("test-key-1")
