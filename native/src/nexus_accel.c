@@ -205,6 +205,8 @@ uint64_t nexus_xxhash64(const void *input, size_t len, uint64_t seed)
     const uint64_t PRIME64_5 = 0x27D4EB2F165667C5ULL;
 
     const uint8_t *p = (const uint8_t *)input;
+    const uint8_t *const end = p + len;
+    const size_t total_len = len;
     uint64_t h64;
 
     if (len >= 32) {
@@ -228,6 +230,9 @@ uint64_t nexus_xxhash64(const void *input, size_t len, uint64_t seed)
             p += 32;
         } while (p <= limit);
 
+        /* Only the bytes after the last full 32-byte stripe remain. */
+        len = (size_t)(end - p);
+
         h64 = rotl64(v1, 1) + rotl64(v2, 7) + rotl64(v3, 12) + rotl64(v4, 18);
         v1 *= PRIME64_2; v1 = rotl64(v1, 31); v1 *= PRIME64_1; h64 ^= v1; h64 = h64 * PRIME64_1 + PRIME64_4;
         v2 *= PRIME64_2; v2 = rotl64(v2, 31); v2 *= PRIME64_1; h64 ^= v2; h64 = h64 * PRIME64_1 + PRIME64_4;
@@ -237,7 +242,7 @@ uint64_t nexus_xxhash64(const void *input, size_t len, uint64_t seed)
         h64 = seed + PRIME64_5;
     }
 
-    h64 += (uint64_t)len;
+    h64 += (uint64_t)total_len;
 
     while (len >= 8) {
         uint64_t k1;
