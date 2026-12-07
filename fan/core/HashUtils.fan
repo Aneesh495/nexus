@@ -190,6 +190,7 @@ class HashUtils
   {
     length := data.size
     h64 := 0
+    remIdx := 0  // first byte not consumed by the 32-byte stripes
 
     if (length >= 32)
     {
@@ -211,6 +212,7 @@ class HashUtils
         v4 = xxRound64(v4, getI8LE(data, idx))
         idx += 8
       }
+      remIdx = idx
 
       h64 = rotl64(v1, 1) + rotl64(v2, 7) + rotl64(v3, 12) + rotl64(v4, 18)
       h64 = xxMergeRound64(h64, v1)
@@ -225,7 +227,6 @@ class HashUtils
 
     h64 = h64 + length
 
-    remIdx := length.and(-8)
     while (remIdx + 8 <= length)
     {
       k1 := xxRound64(0, getI8LE(data, remIdx))
