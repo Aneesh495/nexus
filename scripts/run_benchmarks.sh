@@ -5,13 +5,15 @@
 #
 set -euo pipefail
 
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
 echo "================================================================="
 echo "   Running Nexus In-Process & Multi-Threaded Benchmarks"
 echo "================================================================="
 
 echo ""
 echo "[bench] 1. In-process Fantom load test (50,000 operations)..."
-fan nexus::NexusBenchmark -n 50000
+make benchmark
 
 echo ""
 echo "[bench] 2. Native C acceleration test..."
