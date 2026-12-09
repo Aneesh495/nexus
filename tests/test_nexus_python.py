@@ -7,6 +7,7 @@ import io
 import pytest
 import sys
 import os
+from unittest.mock import MagicMock, patch
 
 # Add python directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
@@ -56,6 +57,22 @@ def test_client_read_response_types():
     # RESP3 Null
     client._rfile = io.BytesIO(b"_\r\n")
     assert client._read_response() is None
+
+
+@pytest.mark.parametrize("step", ["connect", "makefile"])
+def test_connect_failure_closes_socket_and_can_retry(step):
+    first, second = MagicMock(), MagicMock()
+    getattr(first, step).side_effect = OSError("simulated setup failure")
+    second.makefile.return_value = io.BytesIO(b"+PONG\r\n")
+    client = NexusClient()
+    with patch("nexus_client.socket.socket", side_effect=[first, second]):
+        with pytest.raises(OSError, match="simulated setup failure"):
+            client.connect()
+        first.close.assert_called_once()
+        assert not client.is_connected()
+        assert client.ping() == "PONG"
+        client.close()
+        second.close.assert_called_once()
 
 
 def test_ycsb_workload_initialization():

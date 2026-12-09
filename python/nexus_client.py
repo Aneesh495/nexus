@@ -31,11 +31,16 @@ class NexusClient:
             return self
 
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(self.timeout)
-        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        s.connect((self.host, self.port))
+        try:
+            s.settimeout(self.timeout)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.connect((self.host, self.port))
+            rfile = s.makefile("rb")
+        except BaseException:
+            s.close()
+            raise
         self._sock = s
-        self._rfile = s.makefile("rb")
+        self._rfile = rfile
         return self
 
     def is_connected(self) -> bool:
