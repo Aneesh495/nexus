@@ -30,11 +30,9 @@ class NexusClient:
         if self._sock is not None:
             return self
 
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s = socket.create_connection((self.host, self.port), timeout=self.timeout)
         try:
-            s.settimeout(self.timeout)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            s.connect((self.host, self.port))
             rfile = s.makefile("rb")
         except BaseException:
             s.close()
