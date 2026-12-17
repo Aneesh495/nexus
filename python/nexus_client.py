@@ -12,6 +12,10 @@ class NexusClientError(Exception):
     pass
 
 
+class _PeerDisconnected(NexusClientError):
+    pass
+
+
 class NexusClient:
     """
     High-performance, production-grade Python client for Nexus IMDG clusters.
@@ -227,13 +231,19 @@ class NexusClient:
             buf.extend(s_bytes)
             buf.extend(b"\r\n")
 
-        self._sock.sendall(buf)
-        return self._read_response()
+        try:
+            self._sock.sendall(buf)
+            return self._read_response()
+        except (OSError, _PeerDisconnected):
+            # It is unknown whether the peer applied this command. Let the
+            # caller see the failure and reconnect only on the next request.
+            self.close()
+            raise
 
     def _read_response(self) -> Any:
         line = self._rfile.readline()
         if not line:
-            raise NexusClientError("Server closed connection prematurely")
+            raise _PeerDisconnected("Server closed connection prematurely")
 
         prefix = line[0:1]
         payload = line[1:-2].decode("utf-8")
