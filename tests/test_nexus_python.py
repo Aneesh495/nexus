@@ -81,3 +81,42 @@ def test_ycsb_workload_initialization():
     assert wl.workload_type == "B"
     assert len(wl.payload) == 64
     assert wl.keyspace_size == 10000
+
+
+@pytest.mark.parametrize("failure", ["eof", "timeout", "send"])
+def test_transport_failure_disconnects_without_replaying(failure):
+    first, second = MagicMock(), MagicMock()
+    first.makefile.return_value = io.BytesIO()
+    second.makefile.return_value = io.BytesIO(b"+PONG\r\n")
+    error = NexusClientError
+    if failure == "timeout":
+        first.makefile.return_value = MagicMock()
+        first.makefile.return_value.readline.side_effect = TimeoutError("read timed out")
+        error = TimeoutError
+    elif failure == "send":
+        first.sendall.side_effect = BrokenPipeError("peer went away")
+        error = BrokenPipeError
+
+    with patch("nexus_client.socket.create_connection", side_effect=[first, second]) as connect:
+        with NexusClient() as client:
+            with pytest.raises(error):
+                client.incr("counter")
+            assert connect.call_count == 1
+            first.sendall.assert_called_once()
+            first.close.assert_called_once()
+            assert not client.is_connected()
+            assert client.ping() == "PONG"
+            assert connect.call_count == 2
+            second.sendall.assert_called_once()
+
+
+def test_server_error_keeps_connection_for_the_next_command():
+    peer = MagicMock()
+    peer.makefile.return_value = io.BytesIO(b"-ERR invalid value\r\n+PONG\r\n")
+    with patch("nexus_client.socket.create_connection", return_value=peer) as connect:
+        with NexusClient() as client:
+            with pytest.raises(NexusClientError, match="invalid value"):
+                client.incr("counter")
+            assert client.is_connected()
+            assert client.ping() == "PONG"
+            connect.assert_called_once()
