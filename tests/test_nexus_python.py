@@ -120,3 +120,20 @@ def test_server_error_keeps_connection_for_the_next_command():
             assert client.is_connected()
             assert client.ping() == "PONG"
             connect.assert_called_once()
+
+
+@pytest.mark.parametrize("truncated", [b"+PO", b"$4\r\nPO", b"$4\r\nPONG\r"])
+def test_eof_mid_response_disconnects_without_replaying(truncated):
+    first, second = MagicMock(), MagicMock()
+    first.makefile.return_value = io.BytesIO(truncated)
+    second.makefile.return_value = io.BytesIO(b"+PONG\r\n")
+    with patch("nexus_client.socket.create_connection", side_effect=[first, second]) as connect:
+        with NexusClient() as client:
+            with pytest.raises(NexusClientError, match="closed connection prematurely"):
+                client.ping()
+            first.sendall.assert_called_once()
+            first.close.assert_called_once()
+            assert connect.call_count == 1
+            assert not client.is_connected()
+            assert client.ping() == "PONG"
+            assert connect.call_count == 2
