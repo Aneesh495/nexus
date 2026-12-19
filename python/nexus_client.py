@@ -242,7 +242,7 @@ class NexusClient:
 
     def _read_response(self) -> Any:
         line = self._rfile.readline()
-        if not line:
+        if not line.endswith(b"\n"):
             raise _PeerDisconnected("Server closed connection prematurely")
 
         prefix = line[0:1]
@@ -260,6 +260,8 @@ class NexusClient:
                 return None
             data = self._rfile.read(length)
             crlf = self._rfile.read(2)
+            if len(data) != length or len(crlf) < 2:
+                raise _PeerDisconnected("Server closed connection prematurely")
             if crlf != b"\r\n":
                 raise NexusClientError("Malformed bulk string termination")
             return data.decode("utf-8")
