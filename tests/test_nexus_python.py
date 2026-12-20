@@ -137,3 +137,26 @@ def test_eof_mid_response_disconnects_without_replaying(truncated):
             assert not client.is_connected()
             assert client.ping() == "PONG"
             assert connect.call_count == 2
+
+
+@pytest.mark.parametrize(("operations", "threads", "batches"), [(10, 3, [3, 3, 4]), (3, 8, [1, 1, 1])])
+def test_benchmark_runs_each_requested_operation(operations, threads, batches):
+    from benchmark_ycsb import run_benchmark
+
+    with patch("benchmark_ycsb.YcsbWorkload") as workload:
+        instance = workload.return_value
+        instance.run_worker.side_effect = lambda count: [1.0] * count
+        result = run_benchmark(threads=threads, total_ops=operations)
+
+    assert result["total_ops"] == operations
+    assert sorted(call.args[0] for call in instance.run_worker.call_args_list) == batches
+
+
+@pytest.mark.parametrize(("threads", "operations"), [(0, 5), (-1, 5), (2, 0), (2, -1)])
+def test_benchmark_rejects_invalid_work_before_opening_connections(threads, operations):
+    from benchmark_ycsb import run_benchmark
+
+    with patch("benchmark_ycsb.YcsbWorkload") as workload:
+        with pytest.raises(ValueError, match="must be positive"):
+            run_benchmark(threads=threads, total_ops=operations)
+        workload.assert_not_called()

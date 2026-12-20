@@ -7,7 +7,7 @@ import argparse
 import random
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, List, Tuple
+from typing import Dict, List
 from nexus_client import NexusClient
 
 
@@ -90,7 +90,10 @@ def run_benchmark(
     workload: str = "A"
 ) -> Dict[str, float]:
     """Execute concurrent YCSB load generation across worker threads."""
-    ops_per_thread = total_ops // threads
+    if threads < 1 or total_ops < 1:
+        raise ValueError("threads and total operations must be positive")
+    workers = min(threads, total_ops)
+    base_ops, remainder = divmod(total_ops, workers)
     generator = YcsbWorkload(host, port, keyspace_size=10000, workload_type=workload)
 
     # Preload initial working set
@@ -98,8 +101,11 @@ def run_benchmark(
 
     t_start = time.perf_counter()
 
-    with ThreadPoolExecutor(max_workers=threads) as executor:
-        futures = [executor.submit(generator.run_worker, ops_per_thread) for _ in range(threads)]
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = [
+            executor.submit(generator.run_worker, base_ops + (index < remainder))
+            for index in range(workers)
+        ]
         all_latencies = []
         for f in futures:
             all_latencies.extend(f.result())
@@ -139,6 +145,8 @@ def main():
     parser.add_argument("-w", "--workload", default="A", choices=["A", "B", "C"], help="YCSB workload")
 
     args = parser.parse_args()
+    if args.threads < 1 or args.ops < 1:
+        parser.error("threads and total operations must be positive")
 
     print(f"=== Nexus YCSB Benchmark [Workload {args.workload}] ===")
     print(f"Target: {args.host}:{args.port} | Threads: {args.threads} | Operations: {args.ops}")
