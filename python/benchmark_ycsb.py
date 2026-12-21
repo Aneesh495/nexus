@@ -94,10 +94,11 @@ def run_benchmark(
         raise ValueError("threads and total operations must be positive")
     workers = min(threads, total_ops)
     base_ops, remainder = divmod(total_ops, workers)
-    generator = YcsbWorkload(host, port, keyspace_size=10000, workload_type=workload)
-
-    # Preload initial working set
-    generator.preload(count=min(1000, total_ops // 2))
+    # Measure the configured read/write mix on a seeded working set, not
+    # mostly missing-key reads. Even a one-operation smoke has one key.
+    keyspace_size = max(1, min(1000, total_ops // 2))
+    generator = YcsbWorkload(host, port, keyspace_size=keyspace_size, workload_type=workload)
+    generator.preload(count=keyspace_size)
 
     t_start = time.perf_counter()
 
@@ -127,6 +128,7 @@ def run_benchmark(
         "workload": workload,
         "threads": threads,
         "total_ops": count,
+        "keyspace_size": keyspace_size,
         "duration_sec": duration,
         "ops_per_sec": throughput,
         "p50_ms": p50,
@@ -160,6 +162,7 @@ def main():
     )
 
     print("\n--------------------------------------------------------------")
+    print(f"  Seeded Keys:   {results['keyspace_size']:,}")
     print(f"  Throughput:    {results['ops_per_sec']:,.0f} ops/sec")
     print(f"  Total Time:    {results['duration_sec']:.2f} seconds")
     print(f"  p50 Latency:   {results['p50_ms']:.3f} ms")
