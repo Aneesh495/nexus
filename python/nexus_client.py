@@ -16,6 +16,10 @@ class _PeerDisconnected(NexusClientError):
     pass
 
 
+class _MalformedResponse(NexusClientError):
+    pass
+
+
 class NexusClient:
     """
     High-performance, production-grade Python client for Nexus IMDG clusters.
@@ -234,7 +238,7 @@ class NexusClient:
         try:
             self._sock.sendall(buf)
             return self._read_response()
-        except (OSError, _PeerDisconnected):
+        except (OSError, _PeerDisconnected, _MalformedResponse):
             # It is unknown whether the peer applied this command. Let the
             # caller see the failure and reconnect only on the next request.
             self.close()
@@ -245,36 +249,64 @@ class NexusClient:
         if not line.endswith(b"\n"):
             raise _PeerDisconnected("Server closed connection prematurely")
 
+        if not line.endswith(b"\r\n"):
+            raise _MalformedResponse("Malformed RESP line termination")
         prefix = line[0:1]
-        payload = line[1:-2].decode("utf-8")
+        try:
+            payload = line[1:-2].decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise _MalformedResponse("Invalid UTF-8 in RESP line") from error
 
         if prefix == b"+":
             return payload
         elif prefix == b"-":
             raise NexusClientError(payload)
         elif prefix == b":":
-            return int(payload)
+            try:
+                return int(payload)
+            except ValueError as error:
+                raise _MalformedResponse("Invalid RESP integer") from error
         elif prefix == b"$":
-            length = int(payload)
+            try:
+                length = int(payload)
+            except ValueError as error:
+                raise _MalformedResponse("Invalid RESP bulk length") from error
             if length == -1:
                 return None
+            if length < 0:
+                raise _MalformedResponse("Negative RESP bulk length")
             data = self._rfile.read(length)
             crlf = self._rfile.read(2)
             if len(data) != length or len(crlf) < 2:
                 raise _PeerDisconnected("Server closed connection prematurely")
             if crlf != b"\r\n":
-                raise NexusClientError("Malformed bulk string termination")
-            return data.decode("utf-8")
+                raise _MalformedResponse("Malformed bulk string termination")
+            try:
+                return data.decode("utf-8")
+            except UnicodeDecodeError as error:
+                raise _MalformedResponse("Invalid UTF-8 in RESP bulk string") from error
         elif prefix == b"*":
-            count = int(payload)
+            try:
+                count = int(payload)
+            except ValueError as error:
+                raise _MalformedResponse("Invalid RESP array length") from error
             if count == -1:
                 return None
+            if count < 0:
+                raise _MalformedResponse("Negative RESP array length")
             return [self._read_response() for _ in range(count)]
         elif prefix == b"#":
+            if payload not in ("t", "f"):
+                raise _MalformedResponse("Invalid RESP boolean")
             return payload == "t"
         elif prefix == b",":
-            return float(payload)
+            try:
+                return float(payload)
+            except ValueError as error:
+                raise _MalformedResponse("Invalid RESP double") from error
         elif prefix == b"_":
+            if payload:
+                raise _MalformedResponse("Invalid RESP null")
             return None
         else:
-            raise NexusClientError(f"Unknown RESP prefix byte: {prefix!r}")
+            raise _MalformedResponse(f"Unknown RESP prefix byte: {prefix!r}")
