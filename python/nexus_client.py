@@ -244,7 +244,7 @@ class NexusClient:
             self.close()
             raise
 
-    def _read_response(self) -> Any:
+    def _read_response(self, *, nested: bool = False) -> Any:
         line = self._rfile.readline()
         if not line.endswith(b"\n"):
             raise _PeerDisconnected("Server closed connection prematurely")
@@ -260,6 +260,10 @@ class NexusClient:
         if prefix == b"+":
             return payload
         elif prefix == b"-":
+            if nested:
+                # Aborting an array leaves its unread elements on the stream.
+                # The public API raises errors rather than returning them as values.
+                raise _MalformedResponse(f"Unsupported nested RESP error: {payload}")
             raise NexusClientError(payload)
         elif prefix == b":":
             try:
@@ -294,7 +298,7 @@ class NexusClient:
                 return None
             if count < 0:
                 raise _MalformedResponse("Negative RESP array length")
-            return [self._read_response() for _ in range(count)]
+            return [self._read_response(nested=True) for _ in range(count)]
         elif prefix == b"#":
             if payload not in ("t", "f"):
                 raise _MalformedResponse("Invalid RESP boolean")

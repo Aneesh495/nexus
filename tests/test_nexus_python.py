@@ -160,3 +160,19 @@ def test_benchmark_rejects_invalid_work_before_opening_connections(threads, oper
         with pytest.raises(ValueError, match="must be positive"):
             run_benchmark(threads=threads, total_ops=operations)
         workload.assert_not_called()
+
+
+def test_nested_error_disconnects_before_next_command_can_consume_array_tail():
+    first, second = MagicMock(), MagicMock()
+    first.makefile.return_value = io.BytesIO(b"*2\r\n-ERR nested error\r\n+ARRAY-TAIL\r\n")
+    second.makefile.return_value = io.BytesIO(b"+PONG\r\n")
+    with patch("nexus_client.socket.create_connection", side_effect=[first, second]) as connect:
+        with NexusClient() as client:
+            with pytest.raises(NexusClientError, match="nested error"):
+                client.mget("a", "b")
+            assert not client.is_connected()
+            first.close.assert_called_once()
+            first.sendall.assert_called_once()
+            assert client.ping() == "PONG"
+            assert connect.call_count == 2
+            second.sendall.assert_called_once()
