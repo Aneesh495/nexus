@@ -78,4 +78,22 @@ class PartitionStoreTest : Test
     range := store.range("order:2026:01", "order:2026:03")
     verifyEq(range.size, 2)
   }
+
+  Void testRangeAndPrefixExcludeExpiredBeforeLimit()
+  {
+    now := DateTime.now.toJava
+    rangeStore := PartitionStore(4, 100)
+    rangeStore.put("p:a", "expired", 1, null, now - 1000)
+    rangeStore.put("p:b", "live", 0, null, now)
+    range := rangeStore.range("p:", "q:", 1)
+    verifyEq(range.keys, ["p:b"])
+    verifyEq(rangeStore.size, 1)
+
+    prefixStore := PartitionStore(5, 100)
+    prefixStore.put("p:a", "expired", 1, null, now - 1000)
+    prefixStore.put("p:b", "live", 0, null, now)
+    prefix := prefixStore.prefixScan("p:", 1)
+    verifyEq(prefix.keys, ["p:b"])
+    verifyEq(prefixStore.size, 1)
+  }
 }
