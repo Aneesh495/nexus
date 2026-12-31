@@ -35,7 +35,7 @@ def package(commit, output):
             member = tarfile.TarInfo("nexus-source/" + path)
             member.size = len(data)
             member.mode = mode
-            member.mtime = 0
+            member.mtime = 946684800  # Fixed 2000-01-01 UTC; Fantom treats epoch zero as unset.
             member.uid = member.gid = 0
             member.uname = member.gname = ""
             archive.addfile(member, io.BytesIO(data))
