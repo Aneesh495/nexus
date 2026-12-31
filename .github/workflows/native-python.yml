@@ -23,3 +23,29 @@ jobs:
       - name: Require IPv6 loopback for the transport regression
         run: python -c 'import socket; s = socket.socket(socket.AF_INET6); s.bind(("::1", 0)); s.close()'
       - run: make lint test-native test-python
+
+  fantom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install verified Fantom 1.0.84
+        run: |
+          set -euo pipefail
+          java -version
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fantom.zip" https://github.com/fantom-lang/fantom/releases/download/v1.0.84/fantom-1.0.84.zip
+          echo "3ea9f6728a43cca961ae4094a4cd8cb381d3dc3c57d08b023c9cb19b334bc4d5  $RUNNER_TEMP/fantom.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/fantom.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/fantom-1.0.84/bin/"*
+          echo "$RUNNER_TEMP/fantom-1.0.84/bin" >> "$GITHUB_PATH"
+      - name: Verify launcher version
+        run: |
+          status=0
+          output="$(fan -version 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 0 || test "$status" -eq 3
+          grep -Eq 'fan\.version:[[:space:]]+1\.0\.84$' <<< "$output"
+      - name: Build and run the Fantom pod tests
+        run: make test
