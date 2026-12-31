@@ -28,13 +28,16 @@ class TimingWheel
   private Int:Str:WheelTimer wheel2 := Int:Str:WheelTimer[:]
 
   private Int currentTickTime
+  private Int lastAdvanced
 
   **
   ** Create timing wheel initialized at reference start time.
   **
   new make(Int startTimeMillis := DateTime.now.toJava)
   {
-    this.currentTickTime = startTimeMillis
+    if (startTimeMillis < 0) throw ArgErr("Negative start time")
+    this.currentTickTime = startTimeMillis - startTimeMillis % tick0Millis
+    this.lastAdvanced = startTimeMillis
   }
 
   **
@@ -68,32 +71,23 @@ class TimingWheel
   **
   Str[] advance(Int nowMillis)
   {
-    if (nowMillis < currentTickTime) return Str[,]
+    if (nowMillis < lastAdvanced) return Str[,]
     expired := Str[,]
+    targetTick := nowMillis - nowMillis % tick0Millis
 
-    while (currentTickTime <= nowMillis)
+    while (currentTickTime <= targetTick)
     {
-      slot0 := (currentTickTime / tick0Millis) % wheel0Size
-      bucket0 := wheel0.remove(slot0)
-
-      if (bucket0 != null)
+      // Cascade from coarse to fine before processing the fine slot.
+      // This includes deadlines exactly on a coarse boundary.
+      if (currentTickTime % tick2Millis == 0)
       {
-        bucket0.each |timer, key|
+        slot2 := (currentTickTime / tick2Millis) % wheel2Size
+        bucket2 := wheel2.remove(slot2)
+        if (bucket2 != null)
         {
-          if (timer.expireTime <= currentTickTime)
-          {
-            timerIndex.remove(key)
-            expired.add(key)
-          }
-          else
-          {
-            // Re-place if not yet due
-            placeTimer(timer)
-          }
+          bucket2.each |timer, _| { placeTimer(timer) }
         }
       }
-
-      // Check if Wheel 1 needs to cascade
       if (currentTickTime % tick1Millis == 0)
       {
         slot1 := (currentTickTime / tick1Millis) % wheel1Size
@@ -104,20 +98,33 @@ class TimingWheel
         }
       }
 
-      // Check if Wheel 2 needs to cascade
-      if (currentTickTime % tick2Millis == 0)
+      cutoff := currentTickTime == targetTick ? nowMillis : currentTickTime + tick0Millis - 1
+      slot0 := (currentTickTime / tick0Millis) % wheel0Size
+      bucket0 := wheel0.remove(slot0)
+      if (bucket0 != null)
       {
-        slot2 := (currentTickTime / tick2Millis) % wheel2Size
-        bucket2 := wheel2.remove(slot2)
-        if (bucket2 != null)
+        bucket0.each |timer, key|
         {
-          bucket2.each |timer, _| { placeTimer(timer) }
+          // Never act on an obsolete timer (replacement/cancellation).
+          if (timerIndex[key] === timer)
+          {
+            if (timer.expireTime <= cutoff)
+            {
+              timerIndex.remove(key)
+              expired.add(key)
+            }
+            else
+            {
+              placeTimer(timer)
+            }
+          }
         }
       }
-
+      // Keep the final slot open for repeated advances inside this tick.
+      if (currentTickTime == targetTick) break
       currentTickTime += tick0Millis
     }
-
+    lastAdvanced = nowMillis
     return expired
   }
 
@@ -145,6 +152,8 @@ class TimingWheel
       // Immediate expiry: place in current wheel0 slot
       slot := (currentTickTime / tick0Millis) % wheel0Size
       addToBucket(wheel0, slot, timer)
+      timer.level = 0
+      timer.slot = slot
     }
     else if (delay < tick1Millis)
     {

@@ -133,8 +133,14 @@ class MvccStore
         // If predecessor expired before oldest active snapshot, it is never visible again
         if (pred.expireTimestamp != 0 && pred.expireTimestamp <= minActiveSnapshot)
         {
-          curr.prev = null // truncate tail of chain
-          prunedTotal++
+          // Count every discarded revision, not only the first link cut.
+          curr.prev = null
+          MvccRecord? discard := pred
+          while (discard != null)
+          {
+            prunedTotal++
+            discard = discard.prev
+          }
           break
         }
         curr = pred

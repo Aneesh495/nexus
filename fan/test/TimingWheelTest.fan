@@ -70,4 +70,73 @@ class TimingWheelTest : Test
     verify(exp.contains("longTimer"))
     verifyEq(wheel.size, 0)
   }
+
+  Void testUnalignedAndPartialTickDeadlines()
+  {
+    wheel := TimingWheel(1003)
+    wheel.schedule("a", 1007)
+    wheel.schedule("b", 1011)
+    verifyEq(wheel.advance(1006).size, 0)
+    verifyEq(wheel.advance(1007), ["a"])
+    verifyEq(wheel.advance(1010).size, 0)
+    verifyEq(wheel.advance(1011), ["b"])
+    verifyEq(wheel.size, 0)
+  }
+
+  Void testExactCoarseWheelBoundary()
+  {
+    wheel := TimingWheel(0)
+    wheel.schedule("first", 5120)
+    wheel.schedule("second", 327680)
+    verifyEq(wheel.advance(5119).size, 0)
+    verifyEq(wheel.advance(5120), ["first"])
+    verifyEq(wheel.advance(327679).size, 0)
+    verifyEq(wheel.advance(327680), ["second"])
+    verifyEq(wheel.size, 0)
+  }
+
+  Void testCancelAndReplaceOverdueTimer()
+  {
+    wheel := TimingWheel(0)
+    wheel.advance(123)
+    wheel.schedule("key", 99)
+    verify(wheel.cancel("key"))
+    wheel.schedule("key", 200)
+    verifyEq(wheel.advance(130).size, 0)
+    verifyEq(wheel.advance(199).size, 0)
+    verifyEq(wheel.advance(200), ["key"])
+    verifyEq(wheel.advance(200).size, 0)
+    verifyEq(wheel.size, 0)
+  }
+
+  Void testDeadlineModel()
+  {
+    wheel := TimingWheel(3)
+    deadlines := Str:Int[:]
+    192.times |i|
+    {
+      deadline := 3 + ((i * 7919) % 700000)
+      key := "timer-${i}"
+      wheel.schedule(key, deadline)
+      deadlines[key] = deadline
+      if (i % 5 == 0)
+      {
+        verify(wheel.cancel(key))
+        deadlines.remove(key)
+      }
+    }
+    for (now := 3; now <= 700003; now += 3001)
+    {
+      expected := Str[,]
+      deadlines.each |deadline, key|
+      {
+        if (deadline <= now) expected.add(key)
+      }
+      expected.each |key| { deadlines.remove(key) }
+      verifyEq(wheel.advance(now).sort, expected.sort)
+      verifyEq(wheel.size, deadlines.size)
+    }
+    verifyEq(wheel.advance(700003).sort, deadlines.keys.sort)
+    verifyEq(wheel.size, 0)
+  }
 }
