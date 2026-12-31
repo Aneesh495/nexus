@@ -30,7 +30,8 @@ class PartitionStore
     Int partitionId,
     Int maxEntries := 10_000,
     Int maxCostBytes := 64 * 1024 * 1024,
-    EvictionPolicy? customPolicy := null)
+    EvictionPolicy? customPolicy := null,
+    Int startTimeMillis := DateTime.now.toJava)
   {
     this.partitionId    = partitionId
     this.maxEntries     = maxEntries.max(16)
@@ -38,7 +39,7 @@ class PartitionStore
     this.map            = RobinHoodMap(64)
     this.index          = SkipList(partitionId * 31 + 17)
     this.evictionPolicy = customPolicy != null ? customPolicy : WindowTinyLfuPolicy(this.maxEntries)
-    this.timingWheel    = TimingWheel(DateTime.now.toJava)
+    this.timingWheel    = TimingWheel(startTimeMillis)
   }
 
   **
@@ -157,8 +158,9 @@ class PartitionStore
   **
   ** Range query over sorted keys within [fromKey, toKey).
   **
-  Str:CacheEntry range(Str fromKey, Str toKey, Int limit := 100)
+  Str:CacheEntry range(Str fromKey, Str toKey, Int limit := 100, Int nowMillis := DateTime.now.toJava)
   {
+    evictExpired(nowMillis)
     raw := index.range(fromKey, toKey, limit)
     result := Str:CacheEntry[:]
     raw.each |v, k|
@@ -171,8 +173,9 @@ class PartitionStore
   **
   ** Scan entries with prefix.
   **
-  Str:CacheEntry prefixScan(Str prefix, Int limit := 100)
+  Str:CacheEntry prefixScan(Str prefix, Int limit := 100, Int nowMillis := DateTime.now.toJava)
   {
+    evictExpired(nowMillis)
     raw := index.prefixScan(prefix, limit)
     result := Str:CacheEntry[:]
     raw.each |v, k|
