@@ -40,6 +40,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/fantom.zip" -d "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/fantom-1.0.84/bin/"*
           echo "$RUNNER_TEMP/fantom-1.0.84/bin" >> "$GITHUB_PATH"
-      - run: fan -version
+      - name: Verify launcher version
+        run: |
+          status=0
+          output="$(fan -version 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 0 || test "$status" -eq 3
+          grep -Eq 'fan\.version:[[:space:]]+1\.0\.84      - name: Build and run the Fantom pod tests
+        run: make test
+ <<< "$output"
       - name: Build and run the Fantom pod tests
         run: make test
