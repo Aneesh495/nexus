@@ -100,4 +100,19 @@ class PartitionStoreTest : Test
     verifyEq(prefix.keys, ["p:b"])
     verifyEq(prefixStore.size, 1)
   }
+
+  Void testSyntheticRangeDeadlineAndReplacement()
+  {
+    store := PartitionStore(6, 100, 1024 * 1024, null, 1003)
+    store.put("p:a", "early", 4, null, 1003)
+    store.put("p:b", "replace", 8, null, 1003)
+    store.put("p:c", "persistent", 0, null, 1003)
+    verifyEq(store.range("p:", "q:", 1, 1006).keys, ["p:a"])
+    verifyEq(store.range("p:", "q:", 1, 1007).keys, ["p:b"])
+    store.put("p:b", "new", 100, null, 1008)
+    verifyEq(store.prefixScan("p:", 1, 1011).keys, ["p:b"])
+    verifyEq(store.prefixScan("p:", 1, 1107).keys, ["p:b"])
+    verifyEq(store.prefixScan("p:", 1, 1108).keys, ["p:c"])
+    verifyEq(store.size, 1)
+  }
 }
