@@ -123,7 +123,7 @@ class WindowTinyLfuPolicy : EvictionPolicy
   override Str? evictNext()
   {
     // Step 1: If window cache is over capacity, evict its LRU candidate
-    if (windowLru.size > windowCap)
+    while (windowLru.size > windowCap)
     {
       candKey := windowLru.evictNext
       if (candKey == null) return null
@@ -134,7 +134,8 @@ class WindowTinyLfuPolicy : EvictionPolicy
       {
         probationLru.recordInsert(CacheEntry(candKey, null, HybridLogicalClock.zero))
         segmentMap[candKey] = 1
-        return null // Admitted into probation without global eviction
+        // Admission does not reduce total size. Keep selecting until a victim is removed.
+        continue
       }
 
       // Main cache is full: duel candidate against probation victim
@@ -165,7 +166,7 @@ class WindowTinyLfuPolicy : EvictionPolicy
       }
     }
 
-    // Step 2: If main probation is over capacity
+    // Step 2: Prefer a probation victim when the caller still needs space.
     if (probationLru.size > 0)
     {
       vKey := probationLru.evictNext
@@ -176,7 +177,12 @@ class WindowTinyLfuPolicy : EvictionPolicy
     // Step 3: Evict from window if available
     wKey := windowLru.evictNext
     if (wKey != null) segmentMap.remove(wKey)
-    return wKey
+    if (wKey != null) return wKey
+
+    // Byte-budget pressure may require eviction even if all remaining entries are protected.
+    pKey := protectedLru.evictNext
+    if (pKey != null) segmentMap.remove(pKey)
+    return pKey
   }
 
   override Int size()
