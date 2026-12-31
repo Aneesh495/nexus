@@ -49,3 +49,24 @@ jobs:
           grep -Eq 'fan\.version:[[:space:]]+1\.0\.84$' <<< "$output"
       - name: Build and run the Fantom pod tests
         run: make test
+      - name: Assemble and verify relocated source distribution
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/nexus-source.tar"
+          python3 scripts/package_source.py "$out"
+          python3 scripts/package_source.py "$RUNNER_TEMP/nexus-source-repeat.tar"
+          cmp "$out" "$RUNNER_TEMP/nexus-source-repeat.tar"
+          mkdir "$RUNNER_TEMP/nexus-detached"
+          tar -xf "$out" -C "$RUNNER_TEMP/nexus-detached"
+          cd "$RUNNER_TEMP/nexus-detached/nexus-source"
+          test ! -e .git
+          sha256sum -c SHA256SUMS
+          rm -f "$RUNNER_TEMP/fantom-1.0.84/lib/fan/nexus.pod"
+          make test
+          test -f "$RUNNER_TEMP/fantom-1.0.84/lib/fan/nexus.pod"
+          fant nexus::StorageAcceptanceTest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nexus-source
+          path: ${{ runner.temp }}/nexus-source.tar
+          if-no-files-found: error

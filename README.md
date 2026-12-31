@@ -153,6 +153,8 @@ cd native && make test && cd ..
 pytest tests/
 ```
 
+The [storage invariants and native acceptance](docs/DEADLINE_AND_VACUUM_INVARIANTS.md) describe the deterministic deadline, eviction, and snapshot checks. Build a reproducible source-only archive with `python3 scripts/package_source.py /tmp/nexus-source.tar`; CI verifies the archive and rebuilds the native pod from a detached extraction.
+
 ### 2. Launch Nexus Cluster Node
 ```bash
 # Start default server on port 6379
