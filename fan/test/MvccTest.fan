@@ -61,8 +61,8 @@ class MvccTest : Test
     // Prune versions older than minActiveSnapshot = 35
     // Versions at t = 10 and 20 expired at t = 20 and 30 <= 35, so they can be trimmed
     pruned := mvcc.garbageCollect(35)
-    verifyTrue(pruned > 0)
-    verifyTrue(mvcc.chainDepth("counter") < 5)
+    verifyEq(pruned, 2)
+    verifyEq(mvcc.chainDepth("counter"), 3)
 
     // Latest versions (t = 40, 50) and current visible version (t = 30) remain intact
     verifyEq(mvcc.get("counter", 30), 30)
