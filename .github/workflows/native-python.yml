@@ -46,8 +46,6 @@ jobs:
           output="$(fan -version 2>&1)" || status=$?
           printf '%s\n' "$output"
           test "$status" -eq 0 || test "$status" -eq 3
-          grep -Eq 'fan\.version:[[:space:]]+1\.0\.84      - name: Build and run the Fantom pod tests
-        run: make test
- <<< "$output"
+          grep -Eq 'fan\.version:[[:space:]]+1\.0\.84$' <<< "$output"
       - name: Build and run the Fantom pod tests
         run: make test
